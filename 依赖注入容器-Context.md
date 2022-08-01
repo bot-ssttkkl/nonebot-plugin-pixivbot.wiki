@@ -52,7 +52,7 @@ Context提供了`inject(cls)`装饰器，修改类的`__getattr__(name)`方法�
         old_getattr = getattr(cls, "__getattr__", None)
 
         def __getattr__(obj: T, name: str):
-            ann = inspect.get_annotations(c, eval_str=True)
+            ann = inspect.get_annotations(cls, eval_str=True)
             if name in ann and ann[name] in self:
                 return self[ann[name]]
 
