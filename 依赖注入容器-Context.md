@@ -45,19 +45,16 @@ Context类提供多个以register开头的方法用于注册Bean。
 
 ## 通过注解获取Bean
 
-Context提供了`inject(cls)`装饰器，修改类的`__getattr__(name)`方法来实现在类中通过注解获取Bean。具体实现为遍历`cls.mro()`，对每一个基类判断是否存在对应注解。若在所有MRO中都未找到，则调用原本的`__get_attr__`。
+Context提供了`inject(cls)`装饰器，修改类的`__getattr__(name)`方法来实现在类中通过注解获取Bean。具体实现为判断该类是否存在对应注解，若不存在则依次在原本的`__get_attr__`和`cls.mro()[1:]`的`__get_attr__`，找到第一个不为None的并调用。
 
 ```python
     def inject(self, cls: Type[T]):
         old_getattr = getattr(cls, "__getattr__", None)
-        if getattr(old_getattr, "is_injector", False):  # to deal with class inheritance
-            old_getattr = None
 
         def __getattr__(obj: T, name: str):
-            for c in cls.mro():
-                ann = inspect.get_annotations(c, eval_str=True)
-                if name in ann and ann[name] in self:
-                    return self[ann[name]]
+            ann = inspect.get_annotations(c, eval_str=True)
+            if name in ann and ann[name] in self:
+                return self[ann[name]]
 
             if old_getattr:
                 return old_getattr(obj, name)
@@ -67,7 +64,6 @@ Context提供了`inject(cls)`装饰器，修改类的`__getattr__(name)`方法�
                     if c_getattr:
                         return c_getattr(obj, name)
 
-        setattr(__getattr__, "is_injector", True)
         setattr(cls, "__getattr__", __getattr__)
         return cls
 ```
