@@ -146,7 +146,7 @@ async def mixin_append_agen(cache_expired_checker: Callable[[], Awaitable[bool]]
 
 具体实现为在`__enter__`时提供一个AsyncIterator。迭代时首先迭代缓存，当缓存迭代完毕、新数据未生产时调用生成器的__anext__，并将新生产的数据加入缓存。我们还需要加锁避免重复调用`__anext__`。当数据生产结束后，通过on_stop回调来完成写入MongoDB的操作。
 
-与此同时，我们还记录了消费者的个数，用于在所有消费者都退出后停止AsyncGenerator并回收这个ContextManager和。（并不会立刻停止，而是实施譬如TTL的缓存管理策略）
+与此同时，我们还记录了消费者的个数，用于在所有消费者都退出后停止AsyncGenerator并回收这个ContextManager。（并不会立刻停止，而是实施譬如TTL的缓存管理策略）
 
 ```python
 class SharedAsyncGeneratorContextManager(AbstractContextManager, Generic[T_ITEM]):
@@ -207,7 +207,7 @@ class SharedAsyncGeneratorContextManager(AbstractContextManager, Generic[T_ITEM]
         self._origin.athrow(GeneratorExit)
 ```
 
-我们的调停者就负责创建AsyncGenerator、管理SharedAsyncGeneratorContextManager、数据生产结束写入MongoDB。相同的identifier应该获取到相同的SharedAsyncGeneratorContextManager。回收SharedAsyncGeneratorContextManager的时机也由Mediator控制。
+我们的调停者就负责创建AsyncGenerator、管理SharedAsyncGeneratorContextManager、数据生产结束写入MongoDB。相同的identifier应该获取到相同的SharedAsyncGeneratorContextManager。回收SharedAsyncGeneratorContextManager的时机也由Mediator控制（尚未实现）。
 
 AbstractMediator，只包含SharedAsyncGeneratorContextManager管理的逻辑：
 
@@ -215,7 +215,7 @@ AbstractMediator，只包含SharedAsyncGeneratorContextManager管理的逻辑：
 class AbstractMediator(ABC, Generic[T_ID]):
     def __init__(self):
         self._ctx_mgr = {}
-        self._stopped_ctx_mgr = {}  # TODO: Cache Control
+        self._stopped_ctx_mgr = {}  # TODO: Cache Control, with exact expires time
 
     @abstractmethod
     def agen_factory(self, identifier: T_ID, *args, **kwargs) -> AsyncGenerator[T_ITEM, None]:
