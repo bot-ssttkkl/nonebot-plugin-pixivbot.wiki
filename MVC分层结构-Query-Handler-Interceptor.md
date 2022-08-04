@@ -251,6 +251,23 @@ class PostDestinationFactory(ProtocolDep, ABC, Generic[UID, GID]):
 
 ```
 
+PostIdentifier结构如下：
+
+```python
+@dataclass(frozen=True)
+class PostIdentifier(Generic[UID, GID]):
+    adapter: str
+    user_id: Optional[UID]
+    group_id: Optional[GID]
+
+    def __str__(self):
+        return f"{self.adapter}:{self.user_id}:{self.group_id}"
+
+    def __post_init__(self):
+        if not self.user_id and not self.group_id:
+            raise ValueError("at least one of user_id and group_id should be not None")
+```
+
 ## 消息模型
 
 因为nonebot并未对通用消息建模，所以我们不能在Handler构造消息。Handler向Postman传递的是消息模型，由Postman从消息模型构造消息发送给用户。
