@@ -173,3 +173,135 @@ class CombinedInterceptor(Interceptor):
 而且，对于命令消息，不同的子命令使用不同的Handler处理，但是所有的命令消息都通过一个Matcher匹配。所以Matcher和Handler并不是一对一的关系。Matcher和Query才是一对一的关系。
 
 事实上，我们有一个EntryHandler抽象类表示可以处理消息请求的Handler，EntryHandler和Query是一对一的。EntryHandler主要用于配置一些通用的拦截器（如黑名单拦截、异常捕获等）。
+
+# Service
+
+Service就是处理请求的收口。具体Service的功能及实现参考其他wiki。
+
+# Postman
+
+Postman负责发送消息。这是一个具有协议差异化的组件，不同协议版本都要有自己的组件。Postman的基类如下：
+
+```python
+class Postman(ProtocolDep, ABC, Generic[UID, GID]):
+    @abstractmethod
+    async def send_plain_text(self, message: str,
+                              *, post_dest: PD):
+        raise NotImplementedError()
+
+    @abstractmethod
+    async def send_illust(self, model: IllustMessageModel,
+                          *, post_dest: PD):
+        raise NotImplementedError()
+
+    @abstractmethod
+    async def send_illusts(self, model: IllustMessagesModel,
+                           *, post_dest: PD):
+        raise NotImplementedError()
+```
+
+## PostDestination
+
+上文提到过，PostDestination为供Postman标识发送目的地的类。PostDestination也是一个具有协议差异化的类，不同协议版本还需要提供一个工厂PostDestinationFactory，通过PostIdentifier或Event构造PostDestination。
+
+PostIdentifier是用于表示发送目的地的实体类，不同的是PostIdentifier是通用的，只包含adapter/user_id/group_id三个数据项，用于数据库和Scheduler使用。而PostDestination还可以包含一些额外信息，例如回复的消息ID等。
+
+PostDestination及PostDestinationFactory的基类如下：
+
+```python
+class PostDestination(ABC, Generic[UID, GID]):
+
+    @property
+    @abstractmethod
+    def identifier(self) -> PostIdentifier:
+        raise NotImplementedError()
+
+    @property
+    def adapter(self) -> str:
+        return self.identifier.adapter
+
+    @property
+    def user_id(self) -> Optional[UID]:
+        return self.identifier.user_id
+
+    @property
+    def group_id(self) -> Optional[GID]:
+        return self.identifier.group_id
+
+    def __str__(self) -> str:
+        return str(self.identifier)
+
+    @abstractmethod
+    def normalized(self) -> "PostDestination[UID, GID]":
+        """
+        返回一个不含任何附加信息（如引用消息）的PostDestination
+        :return:
+        """
+        raise NotImplementedError()
+
+
+class PostDestinationFactory(ProtocolDep, ABC, Generic[UID, GID]):
+    @abstractmethod
+    def build(self, bot: Bot, user_id: Optional[UID], group_id: Optional[GID]) -> PostDestination:
+        raise NotImplementedError()
+
+    @abstractmethod
+    def from_event(self, bot: Bot, event: Event) -> PostDestination:
+        raise NotImplementedError()
+
+```
+
+## 消息模型
+
+因为nonebot并未对通用消息建模，所以我们不能在Handler构造消息。Handler向Postman传递的是消息模型，由Postman从消息模型构造消息发送给用户。
+
+消息模型有两个：IllustMessageModel和IllustMessagesModel，前者表示一条插画消息，后者表示多条插画消息。
+
+```python
+class IllustMessageModel(BaseModel):
+    id: int = 0
+    title: str = ""
+    author: str = ""
+    create_time: str = ""
+    link: str = ""
+    image: bytes = bytes(0)
+
+    header: Optional[str] = None
+    number: Optional[int] = None
+
+    block_action: Optional[BlockAction] = None
+    block_message: str = ""
+
+    @staticmethod
+    async def from_illust(illust: Illust, *,
+                          header: Optional[str] = None,
+                          number: Optional[int] = None) -> Optional["IllustMessageModel"]:
+        model = IllustMessageModel(id=illust.id, header=header, number=number)
+
+        if illust.has_tags(conf.pixiv_block_tags):
+            model.block_action = conf.pixiv_block_action
+            if conf.pixiv_block_action == BlockAction.no_image:
+                model.block_message = "该画像因含有不可描述的tag而被自主规制"
+            elif conf.pixiv_block_action == BlockAction.completely_block:
+                model.block_message = "该画像因含有不可描述的tag而被自主规制"
+                return model
+            elif conf.pixiv_block_action == BlockAction.no_reply:
+                return None
+        else:
+            with BytesIO() as bio:
+                repo = context.require(PixivRepo)
+                bio.write(await repo.image(illust))
+                model.image = bio.getvalue()
+
+        model.title = illust.title
+        model.author = f"{illust.user.name} ({illust.user.id})"
+        model.create_time = illust.create_date.strftime('%Y-%m-%d %H:%M:%S')
+        model.link = f"https://www.pixiv.net/artworks/{illust.id}"
+
+        return model
+
+class IllustMessagesModel(BaseModel):
+    header: Optional[str] = None
+    messages: Sequence[IllustMessageModel]
+
+```
