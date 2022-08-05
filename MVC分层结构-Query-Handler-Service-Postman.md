@@ -179,9 +179,15 @@ class CombinedInterceptor(Interceptor):
 
 而且，对于命令消息，不同的子命令使用不同的Handler处理，但是所有的命令消息都通过一个Matcher匹配。所以Matcher和Handler并不是一对一的关系。Matcher和Query才是一对一的关系。
 
-事实上，我们有一个EntryHandler抽象类表示可以处理消息请求的Handler，EntryHandler和Query是一对一的。EntryHandler主要用于配置一些通用的拦截器（如黑名单拦截、异常捕获等）。
+事实上，我们有一个EntryHandler抽象类表示可以处理消息请求的Handler，EntryHandler和Query是一对一的。EntryHandler主要用于配置一些通用的拦截器（包括DefaultErrorInterceptor与BlacklistInterceptor）。
 
-## 命令消息`/pixivbot`的处理 CommandHandler / SubCommandHandler
+## 处理通常消息（Pixiv请求消息）
+
+通常消息的Handler需要继承CommonHandler，同时CommandHandler继承自EntryHandler。
+
+CommonHandler主要提供了一个Hook的PostmanManager，用于记录上一次向用户发送的插画，以实现【请求上一张插画的相关插画】功能。此外还设置了CooldownInterceptor、TimeoutInterceptor、LoadingInterceptor拦截器。
+
+## 处理命令消息`/pixivbot`
 
 CommandHandler直接处理`/pixivbot`开头的命令消息，并根据子命令路由到对应的SubCommandHandler。子命令的具体Handler需要继承SubCommandHandler并通过`CommandHandler.sub_command(type)`装饰器注册。
 
