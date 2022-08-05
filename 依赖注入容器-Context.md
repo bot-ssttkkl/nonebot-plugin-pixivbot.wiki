@@ -2,6 +2,51 @@
 
 注意：虽然nonebot2也有依赖注入，但二者解决的并非同一个问题。
 
+# 使用
+
+导入全局依赖注入容器context：
+
+```python
+from nonebot_plugin_pixivbot import context
+```
+
+在需要一个组件的地方调用：
+
+```python
+a = context.require(ComponentA)
+```
+
+对一个类启用依赖注入：
+
+```python
+@context.inject
+class ComponentA:
+    x: ComponentX
+    y: ComponentY
+
+    # ...
+```
+
+将一个类的单例注册到容器中：
+
+（懒加载）
+
+```python
+@context.register_singleton(1, 2, z=3)
+class ComponentA:
+    def __init__(self, x, y, *, z)
+        # ...
+```
+
+（急加载）
+
+```python
+@context.register_eager_singleton(1, 2, z=3)
+class ComponentA:
+    def __init__(self, x, y, *, z)
+        # ...
+```
+
 # 设计
 
 ## 数据结构
@@ -74,7 +119,6 @@ Context提供了`inject(cls)`装饰器，修改类的`__getattr__(name)`方法�
 
 ```python
 @context.inject
-@context.register_eager_singleton()
 class Scheduler:
     apscheduler: AsyncIOScheduler
     repo: SubscriptionRepo
