@@ -1,6 +1,6 @@
 Bot使用MVC的结构对项目分层。如果你不知道MVC的基本概念请百度 or Google。
 
-在Bot里也存在类似的结构：
+Bot里与MVC结构的对应：
 
 - Query（Front Controller），负责接收用户消息解析成指令，然后调用Handler
 - Handler（Controller），负责调用Service处理指令，然后调用Postman发送消息
