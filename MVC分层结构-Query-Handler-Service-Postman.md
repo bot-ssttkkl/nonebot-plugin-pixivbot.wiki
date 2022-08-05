@@ -162,6 +162,17 @@ class CombinedInterceptor(Interceptor):
         )
 ```
 
+目前实现的拦截器如下：
+
+- DefaultErrorInterceptor：捕获异常并发送
+- LoadingInterceptor：处理超过3s则发送一条“努力加载中”的消息
+- SuperuserInterceptor：权限管理：超级用户
+- GroupAdminInterceptor：权限管理：群管理
+- BlacklistInterceptor：权限管理：黑名单
+- CooldownInterceptor：权限管理：冷却时间
+- RecordReqInterceptor：记录用户请求
+- TimeoutInterceptor：超时取消
+
 ## 为什么要将Query和Handler分开
 
 因为nonebot的Matcher只是单纯用于匹配用户消息并响应，也就是说在请求都是由用户消息触发这一前提之下，我们才能直接在Handler里用Matcher。但是我们的Bot还具有定时触发功能（具体见Scheduler），这时候请求就是由Bot自己触发的了。所以我们将请求处理和Matcher解耦，设计了一层Query用于将nonebot收到的用户消息传递给Handler。
@@ -169,6 +180,38 @@ class CombinedInterceptor(Interceptor):
 而且，对于命令消息，不同的子命令使用不同的Handler处理，但是所有的命令消息都通过一个Matcher匹配。所以Matcher和Handler并不是一对一的关系。Matcher和Query才是一对一的关系。
 
 事实上，我们有一个EntryHandler抽象类表示可以处理消息请求的Handler，EntryHandler和Query是一对一的。EntryHandler主要用于配置一些通用的拦截器（如黑名单拦截、异常捕获等）。
+
+## 命令消息`/pixivbot`的处理 CommandHandler / SubCommandHandler
+
+CommandHandler直接处理`/pixivbot`开头的命令消息，并根据子命令路由到对应的SubCommandHandler。子命令的具体Handler需要继承SubCommandHandler并通过`CommandHandler.sub_command(type)`装饰器注册。
+
+例如，清除缓存命令`invalidate_cache`的Handler实现如下：
+
+```python
+@context.inject
+@context.require(CommandHandler).sub_command("invalidate_cache")
+class InvalidateCacheHandler(SubCommandHandler):
+    repo: PixivRepo
+
+    def __init__(self):
+        super().__init__()
+        self.add_interceptor(context.require(SuperuserInterceptor))
+
+    @classmethod
+    def type(cls) -> str:
+        return "invalidate_cache"
+
+    def enabled(self) -> bool:
+        return True
+
+    def parse_args(self, args: Sequence[str], post_dest: PostDestination[UID, GID]) -> dict:
+        return {}
+
+    async def actual_handle(self, *, post_dest: PostDestination[UID, GID],
+                            silently: bool = False):
+        await self.repo.invalidate_cache()
+        await self.post_plain_text(message="ok", post_dest=post_dest)
+```
 
 # Service
 
