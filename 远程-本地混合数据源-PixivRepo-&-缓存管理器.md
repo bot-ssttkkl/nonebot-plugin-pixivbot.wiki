@@ -69,7 +69,7 @@ class PixivRepoMetadata(BaseModel):
 
 `SharedAsyncGeneratorManager`是一个抽象类，负责管理`SharedAsyncGeneratorContextManager`上下文管理器以及创建原始生成器。对于相同的标识符，应该获取到相同的上下文管理器。回收上下文管理器的时机也由`SharedAsyncGeneratorManager`控制。
 
-上下文管理器在消费者数量变化时通知`SharedAsyncGeneratorManager`。当消费者数量为0时，若该标识符设置了过期时间，则放入`self._paused_ctx_mgr`中。（`self._paused_ctx_mgr`为支持设置过期时间的LRU字典。）当下一次又有对该标识符的访问时，直接从`self._paused_ctx_mgr`中获取该上下文管理器并返回。若未设置过期时间则直接回收。
+上下文管理器在消费者数量变化时通知`SharedAsyncGeneratorManager`。当消费者数量为0时，若该标识符设置了过期时间，则放入`self._paused_ctx_mgr`中（`self._paused_ctx_mgr`为支持设置过期时间的LRU字典，参考：[ExpiresLruDict 带过期时间的LRU字典](https://github.com/ssttkkl/nonebot-plugin-pixivbot/wiki/ExpiresLruDict-%E5%B8%A6%E8%BF%87%E6%9C%9F%E6%97%B6%E9%97%B4%E7%9A%84LRU%E5%AD%97%E5%85%B8)）。当下一次又有对该标识符的访问时，直接从`self._paused_ctx_mgr`中获取该上下文管理器并返回。若未设置过期时间则直接回收。
 
 [nonebot_plugin_pixivbot/utils/shared_agen.py](https://github.com/ssttkkl/nonebot-plugin-pixivbot/blob/main/src/nonebot_plugin_pixivbot/utils/shared_agen.py)
 
