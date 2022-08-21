@@ -20,10 +20,10 @@ class ExpiresNode(Generic[_KT, _VT]):
         return self.expires_time < other.expires_time
 ```
 
-当我们对数据结构进行任何操作时，都先进行一个称为collate的操作：将expires_heap中已过期的节点弹出。如果此节点与data[key]对应节点相等则从data删除（下面会解释为什么会存在不相等的情况）。collate完毕后，如果是插入操作且空间不足，则弹出data中最早未被访问的节点。注意此时我们不会从expires_heap中弹出该节点，因为堆只支持弹出顶部节点。
+当我们对数据结构进行任何操作时，都先进行一个称为collate的操作：将expires_heap中已过期的节点弹出。如果此节点与data[key]对应节点相等则从data删除（下面会解释为什么会存在不相等的情况）。collate完毕后，如果是插入操作且空间不足（字典大小达到maxsize），则弹出data中最早未被访问的节点。注意此时我们不会从expires_heap中弹出该节点，因为堆只支持弹出顶部节点。
 
 插入操作中，我们构造节点并同时插入data与expires_heap中。删除操作中，我们只从data中删除，并不会从expires_heap中弹出该key。
 
 容易看出，假如我们先将某个key插入，再删除，再插入同一个key，此时expires_heap就存在同一个key的两个节点，一个是有效的，另一个是无效的。因此collate操作需要判断expires_heap与node的节点是否相等。
 
-由于执行删除操作以后节点仍存在expires_heap中，假如删除操作在短时间内执行得很频繁，就会出现expires_heap膨胀的问题。因此需要在expires_heap大小达到一定门限值时重新构建。这个操作称为collate_expires_heap，在插入操作后执行。
+由于执行删除操作以后节点仍存在expires_heap中，假如删除操作在短时间内执行得很频繁，就会出现expires_heap膨胀的问题。因此需要在expires_heap大小达到一定门限值（当前设定为两倍maxsize）时重新构建。这个操作称为collate_expires_heap，在插入操作后执行。
