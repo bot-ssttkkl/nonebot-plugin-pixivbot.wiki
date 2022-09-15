@@ -49,78 +49,7 @@ def register_query(context: Context):
 
 Handler负责调用Service，然后将结果构造成消息模型发送给Postman。Handler同时还需要处理譬如权限管理、冷却时间控制、超时控制、错误捕获等通用逻辑，因此设计了拦截器机制。
 
-Handler基类的主要代码如下：
-
-```python
-PD = PostDestination[UID, GID]
-
-
-@context.inject
-class Handler(ABC):
-    def __init__(self):
-        self.interceptor = None
-
-    @classmethod
-    @abstractmethod
-    def type(cls) -> str:
-        raise NotImplementedError()
-
-    @abstractmethod
-    def enabled(self) -> bool:
-        raise NotImplementedError()
-
-    def add_interceptor(self, interceptor: Interceptor):
-        if self.interceptor:
-            self.interceptor = CombinedInterceptor(self.interceptor, interceptor)
-        else:
-            self.interceptor = interceptor
-
-    def parse_args(self, args: Sequence[str], post_dest: PD) -> Union[dict, Awaitable[dict]]:
-        """
-        将位置参数转化为命名参数
-        :param args: 位置参数sequence
-        :param post_dest: PostDestination
-        :return: 命名参数dict
-        """
-        return {}
-
-    async def handle(self, *args,
-                     post_dest: PD,
-                     silently: bool = False,
-                     disabled_interceptors: bool = False,
-                     **kwargs):
-        if not self.enabled():
-            return
-
-        try:
-            parsed_kwargs = self.parse_args(args, post_dest)
-            if isawaitable(parsed_kwargs):
-                parsed_kwargs = await parsed_kwargs
-        except Exception as e:
-            raise BadRequestError("参数错误") from e
-
-        kwargs = {**kwargs, **parsed_kwargs}
-
-        if self.interceptor is not None and not disabled_interceptors:
-            await self.interceptor.intercept(self.actual_handle,
-                                             post_dest=post_dest,
-                                             silently=silently,
-                                             **kwargs)
-        else:
-            await self.actual_handle(post_dest=post_dest, silently=silently, **kwargs)
-
-    @abstractmethod
-    async def actual_handle(self, *, post_dest: PD,
-                            silently: bool = False, **kwargs):
-        """
-        处理指令
-        :param post_dest: PostDestination
-        :param silently: 失败时不发送消息
-        :param kwargs: 参数dict
-        """
-        raise NotImplementedError()
-
-```
+Handler基类的主要代码如下：[nonebot_plugin_pixivbot/handler/handler.py](https://github.com/ssttkkl/nonebot-plugin-pixivbot/blob/main/src/nonebot_plugin_pixivbot/handler/handler.py)
 
 PostDestination为供Postman标识发送目的地的类，包括bot/user_id/group_id/quote_message_id等信息。由Query将nonebot Event的信息提取构造后传入。
 
@@ -304,13 +233,6 @@ class PostIdentifier(Generic[UID, GID]):
     adapter: str
     user_id: Optional[UID]
     group_id: Optional[GID]
-
-    def __str__(self):
-        return f"{self.adapter}:{self.user_id}:{self.group_id}"
-
-    def __post_init__(self):
-        if not self.user_id and not self.group_id:
-            raise ValueError("at least one of user_id and group_id should be not None")
 ```
 
 ## 消息模型
@@ -333,34 +255,6 @@ class IllustMessageModel(BaseModel):
 
     block_action: Optional[BlockAction] = None
     block_message: str = ""
-
-    @staticmethod
-    async def from_illust(illust: Illust, *,
-                          header: Optional[str] = None,
-                          number: Optional[int] = None) -> Optional["IllustMessageModel"]:
-        model = IllustMessageModel(id=illust.id, header=header, number=number)
-
-        if illust.has_tags(conf.pixiv_block_tags):
-            model.block_action = conf.pixiv_block_action
-            if conf.pixiv_block_action == BlockAction.no_image:
-                model.block_message = "该画像因含有不可描述的tag而被自主规制"
-            elif conf.pixiv_block_action == BlockAction.completely_block:
-                model.block_message = "该画像因含有不可描述的tag而被自主规制"
-                return model
-            elif conf.pixiv_block_action == BlockAction.no_reply:
-                return None
-        else:
-            with BytesIO() as bio:
-                repo = context.require(PixivRepo)
-                bio.write(await repo.image(illust))
-                model.image = bio.getvalue()
-
-        model.title = illust.title
-        model.author = f"{illust.user.name} ({illust.user.id})"
-        model.create_time = illust.create_date.strftime('%Y-%m-%d %H:%M:%S')
-        model.link = f"https://www.pixiv.net/artworks/{illust.id}"
-
-        return model
 
 class IllustMessagesModel(BaseModel):
     header: Optional[str] = None
