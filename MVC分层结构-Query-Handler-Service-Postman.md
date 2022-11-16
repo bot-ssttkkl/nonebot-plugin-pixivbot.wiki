@@ -2,48 +2,14 @@ Bot使用MVC的结构对项目分层。如果你不知道MVC的基本概念请�
 
 Bot里与MVC结构的对应：
 
-- Query（Front Controller），负责接收用户消息解析成指令，然后调用Handler
 - Handler（Controller），负责调用Service处理指令，然后调用Postman发送消息
+  - EntryHandler：Handler的一个子类，还具有接收用户消息进行解析的功能
 - Postman（View），负责向用户发送消息
 - Service、Repo、Entity、……（Model），负责处理指令
 
 Bot的模块组成及数据流如下图所示：
 
 ![dataflow](https://user-images.githubusercontent.com/17331698/182997181-152ab09a-9380-44ad-b6de-1837d25d72fd.svg)
-
-# Query
-
-负责接收用户消息解析成指令，然后调用Handler。Query的基类如下：
-
-```python
-class Query(ABC):
-    @property
-    @abstractmethod
-    def matcher(self) -> Matcher:
-        raise NotImplementedError()
-
-    @abstractmethod
-    async def on_match(self, bot: Bot, event: Event, state: T_State, matcher: Matcher):
-        raise NotImplementedError()
-```
-
-通过装饰器register_query将Query注册到nonebot以及我们的依赖注入容器
-
-```python
-def register_query(context: Context):
-    def decorator(cls: Type[Query]):
-        if cls in context:
-            q = context.require(cls)
-        else:
-            q = cls()
-            context.register(cls, q)
-
-        q.matcher.append_handler(q.on_match)
-        logger.debug(f"registered query {cls}")
-        return cls
-
-    return decorator
-```
 
 # Handler
 
@@ -53,7 +19,7 @@ Handler基类的主要代码如下：[nonebot_plugin_pixivbot/handler/handler.py
 
 PostDestination为供Postman标识发送目的地的类，包括bot/user_id/group_id/quote_message_id等信息。由Query将nonebot Event的信息提取构造后传入。
 
-handle为供Query调用的接口，接受位置参数。actual_handle为最终处理的逻辑，接受命名参数。parse_args则将位置参数转换为命名参数。为什么要有这一层处理？为了实现“重复上一次请求”的功能，我们设计了一个拦截器用于记录请求的参数。如果我们处理请求时需要从PostDestination提取参数使用，或是将参数进行一些转换的话，在parse_args里实现即可避免重复处理参数。
+handle为供外部调用的接口，接受位置参数。actual_handle为最终处理的逻辑，接受命名参数。parse_args则将位置参数转换为命名参数。为什么要有这一层处理？为了实现“重复上一次请求”的功能，我们设计了一个拦截器用于记录请求的参数。如果我们处理请求时需要从PostDestination提取参数使用，或是将参数进行一些转换的话，在parse_args里实现即可避免重复处理参数。
 
 handle调用时，首先判断是否启用，然后转换参数。如果配置了拦截器，调用的就是拦截器，否则调用的是actual_handle。下面再来看看拦截器的设计：
 
@@ -101,14 +67,6 @@ class CombinedInterceptor(Interceptor):
 - CooldownInterceptor：权限管理：冷却时间
 - RecordReqInterceptor：记录用户请求
 - TimeoutInterceptor：超时取消
-
-## 为什么要将Query和Handler分开
-
-因为nonebot的Matcher只是单纯用于匹配用户消息并响应，也就是说在请求都是由用户消息触发这一前提之下，我们才能直接在Handler里用Matcher。但是我们的Bot还具有定时触发功能（具体见Scheduler），这时候请求就是由Bot自己触发的了。所以我们将请求处理和Matcher解耦，设计了一层Query用于将nonebot收到的用户消息传递给Handler。
-
-而且，对于命令消息，不同的子命令使用不同的Handler处理，但是所有的命令消息都通过一个Matcher匹配。所以Matcher和Handler并不是一对一的关系。Matcher和Query才是一对一的关系。
-
-事实上，我们有一个EntryHandler抽象类表示可以处理消息请求的Handler，EntryHandler和Query是一对一的。EntryHandler主要用于配置一些通用的拦截器（包括DefaultErrorInterceptor与BlacklistInterceptor）。
 
 ## 处理通常消息（Pixiv请求消息）
 
